@@ -13,13 +13,13 @@
 //   { "action": "delete", "id": "..." }
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { checkAdminToken } from '../_shared/adminAuth.ts';
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
 );
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-const ADMIN_TOKEN = Deno.env.get('ADMIN_TOKEN') ?? '';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -60,8 +60,8 @@ function clean(row: Record<string, unknown>) {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
-  const token = req.headers.get('x-admin-token') ?? '';
-  if (!ADMIN_TOKEN || token !== ADMIN_TOKEN) return json({ error: 'غير مصرّح' }, 401);
+  const auth = await checkAdminToken(req, 'admin-news');
+  if (!auth.ok) return json({ error: auth.error }, auth.status);
 
   try {
     const body = await req.json();

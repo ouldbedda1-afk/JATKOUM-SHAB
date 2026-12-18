@@ -11,12 +11,12 @@
 //   { "action": "reject",   "kind": "news"|"livestock", "id": "..." }
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { checkAdminToken } from '../_shared/adminAuth.ts';
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
 );
-const ADMIN_TOKEN = Deno.env.get('ADMIN_TOKEN') ?? '';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -41,10 +41,8 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
 
   // تحقق توكن الإدارة
-  const token = req.headers.get('x-admin-token') ?? '';
-  if (!ADMIN_TOKEN || token !== ADMIN_TOKEN) {
-    return json({ error: 'غير مصرّح' }, 401);
-  }
+  const auth = await checkAdminToken(req, 'moderate');
+  if (!auth.ok) return json({ error: auth.error }, auth.status);
 
   try {
     const { action, kind, id } = await req.json();

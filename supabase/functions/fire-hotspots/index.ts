@@ -18,6 +18,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { WILAYA_SHAPES } from '../_shared/wilayaShapes.ts';
+import { checkAdminToken } from '../_shared/adminAuth.ts';
 import { PLACES, WILAYA_SLUGS } from '../_shared/mauritaniaPlaces.ts';
 import { Image } from 'https://deno.land/x/imagescript@1.3.0/mod.ts';
 import { fireClusters, drawRing } from './marks.ts';
@@ -326,7 +327,6 @@ async function attachImages(onlyId?: string) {
 // أوامر لوحة الإدارة (بترويسة x-admin-token):
 //   { "action": "request_image", "id": "..." }          — بؤرة لم تُعدّ حريقاً كبيراً: تُتابَع وتُجلب صورتها الآن
 //   { "action": "set_marks", "id": "...", "marks": [...] } — دوائر المشرف، أو null للعودة إلى الدوائر التلقائية
-const ADMIN_TOKEN = Deno.env.get('ADMIN_TOKEN') ?? '';
 const MAX_MARKS = 30;
 
 async function adminAction(body: Record<string, unknown>) {
@@ -364,7 +364,8 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
   const adminToken = req.headers.get('x-admin-token');
   if (adminToken !== null) {
-    if (!ADMIN_TOKEN || adminToken !== ADMIN_TOKEN) return json({ ok: false, error: 'غير مصرّح' }, 401);
+    const auth = await checkAdminToken(req, 'fire-hotspots');
+    if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
     try {
       return await adminAction(await req.json().catch(() => ({})));
     } catch (e) {
