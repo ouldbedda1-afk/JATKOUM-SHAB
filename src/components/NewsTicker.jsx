@@ -308,7 +308,9 @@ const NewsTicker = () => {
     ];
   }, [risks, locust, loading, weatherData, fires, rainReports, rainingNow, modelRainingNow, sameDayRainEvents, ecmwfBriefs, weatherBulletins, lastUpdated]);
 
-  if (newsItems.length === 0) return null;
+  // أثناء تحميل البيانات يُحجز ارتفاع الشريط، فلا يدفع ظهورُه المتأخر المحتوى كلَّه إلى الأسفل (CLS)؛
+  // وبعد انتهاء التحميل بلا أخبار حقيقية يختفي المكان كما كان
+  if (newsItems.length === 0) return loading ? <div aria-hidden="true" className="h-[54px] md:h-[62px]" /> : null;
 
   // سرعة ثابتة: ~4.5 ثانية لكل خبر (حد أدنى 18ث) — يضمن مرور كل الأخبار بوضوح
   const tickerDuration = Math.max(18, newsItems.length * 4.5);

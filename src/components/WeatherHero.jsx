@@ -43,7 +43,7 @@ const WeatherHero = ({ city, favCity, onFavCity, onLocate, locating = false }) =
 
   if (loading) {
     return (
-      <div className="rounded-3xl shadow-xl h-64 bg-gradient-to-br from-[#0b2c5e] via-[#103a78] to-[#1a5276] flex items-center justify-center">
+      <div className="rounded-3xl shadow-xl h-[391px] md:h-[411px] bg-gradient-to-br from-[#0b2c5e] via-[#103a78] to-[#1a5276] flex items-center justify-center">
         <div className="w-10 h-10 border-4 border-white/20 border-t-white/80 rounded-full animate-spin" />
       </div>
     );

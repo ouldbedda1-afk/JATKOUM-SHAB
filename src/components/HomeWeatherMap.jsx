@@ -22,7 +22,7 @@ const RAIN_STEPS = [
 const stepFor = (steps, v) => steps.find(([min]) => v >= min);
 
 export default function HomeWeatherMap() {
-  const { weatherData } = useWeatherContext();
+  const { weatherData, loading } = useWeatherContext();
   const [mode, setMode] = useState('temp');
   const navigate = useNavigate();
 
@@ -43,7 +43,9 @@ export default function HomeWeatherMap() {
   }, [weatherData]);
 
   const wilayas = Object.keys(byWilaya);
-  if (wilayas.length < 5) return null;
+  // أثناء التحميل يُحجز ارتفاع الخريطة (≈ارتفاعها النهائي على الجوال وسطح المكتب) كي لا يدفع
+  // ظهورُها المتأخر كلَّ ما تحتها (CLS)؛ وبعد التحميل بلا بيانات كافية يختفي المكان
+  if (wilayas.length < 5) return loading ? <div aria-hidden="true" className="h-[560px] md:h-[657px]" /> : null;
 
   const steps = mode === 'temp' ? TEMP_STEPS : RAIN_STEPS;
   const valueOf = (e) => (mode === 'temp' ? e.tmax : e.rain);

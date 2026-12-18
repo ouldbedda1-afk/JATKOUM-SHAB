@@ -30,7 +30,9 @@ export default function TodaySummaryStrip() {
     };
   }, [weatherData]);
 
-  if (loading || !today) return null;
+  // أثناء التحميل يُحجز ارتفاع الشريط (وهامشه) كي لا يدفع ظهورُه المتأخر بطاقةَ الطقس وما تحتها (CLS)
+  if (loading) return <div aria-hidden="true" className="h-[91px] md:h-[66px]" />;
+  if (!today) return null;
 
   return (
     <div className="flex items-center gap-2 flex-wrap bg-white rounded-2xl border border-gray-100 shadow-sm px-4 py-3 mb-4" dir="rtl">
