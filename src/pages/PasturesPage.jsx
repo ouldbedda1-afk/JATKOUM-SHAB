@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import { getPastureNdvi, getLocustObservations, getLocustHabitat, getLatestSeasonalBulletin, getFireHotspots } from '../supabase';
 import MauritaniaMap, { LON0, LAT1 } from '../components/MauritaniaMap';
+import { loadEnhancedNdvi } from '../ndviEnhance';
 import { locustAlert, LOCUST_LEVEL_TEXT, sitesText } from '../locustAlert';
 
 // الترتيب الرسمي للولايات (نواكشوط بلا مراعٍ)
@@ -23,7 +24,7 @@ function periodLabel(period) {
 
 function ndviImage(period) {
   return 'https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0' +
-    `&LAYERS=MODIS_Terra_L3_NDVI_16Day&CRS=EPSG:4326&BBOX=14.6,${LON0},${LAT1},-4.7&WIDTH=1000&HEIGHT=1024&FORMAT=image/png&TIME=${period}`;
+    `&LAYERS=MODIS_Terra_L3_NDVI_16Day&CRS=EPSG:4326&BBOX=14.6,${LON0},${LAT1},-4.7&WIDTH=2000&HEIGHT=2048&FORMAT=image/png&TIME=${period}`;
 }
 
 // ── تقييم المرعى ─────────────────────────────────────────────────────────
@@ -160,9 +161,22 @@ function LocustBanner({ obs }) {
 
 // ── الأقسام ──────────────────────────────────────────────────────────────
 function PastureSection({ rows }) {
+  const period = rows && rows.length ? rows[0].period : null;
+  const rawImage = period ? ndviImage(period) : null;
+  const [image, setImage] = useState(null);
+  useEffect(() => {
+    if (!rawImage) return undefined;
+    let alive = true; let made = null;
+    setImage(rawImage);
+    loadEnhancedNdvi(rawImage).then((u) => {
+      if (!alive) { if (u !== rawImage) URL.revokeObjectURL(u); return; }
+      if (u !== rawImage) made = u;
+      setImage(u);
+    });
+    return () => { alive = false; if (made) URL.revokeObjectURL(made); };
+  }, [rawImage]);
   if (rows === null) return <div className="bg-white rounded-2xl h-96 animate-pulse border border-gray-100" />;
   if (!rows.length) return <p className="text-sm text-gray-500 bg-white rounded-2xl p-5 border border-gray-100">لم تُحسب حالة المراعي بعد.</p>;
-  const period = rows[0].period;
   const sorted = [...rows].sort((a, b) => ORDER.indexOf(a.wilaya) - ORDER.indexOf(b.wilaya));
   return (
     <section className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
@@ -173,10 +187,10 @@ function PastureSection({ rows }) {
           مقارنةً بالفترة نفسها في السنوات العشر الماضية.
         </p>
       </div>
-      <MauritaniaMap image={ndviImage(period)} />
+      <MauritaniaMap image={image || rawImage} />
       <div className="flex items-center gap-2 px-5 py-2 text-[11px] text-gray-500">
         <span>صحراء</span>
-        <span className="h-2 flex-1 max-w-48 rounded-full" style={{ background: 'linear-gradient(to left, #0b6623, #7cbf3a, #d9d2a6, #ebe4e0)' }} />
+        <span className="h-2 flex-1 max-w-48 rounded-full" style={{ background: 'linear-gradient(to left, #005a28, #28a032, #78b43c, #e9da8c, #e1d6be)' }} />
         <span>غطاء كثيف</span>
       </div>
       <div className="divide-y divide-gray-100 border-t border-gray-100">
