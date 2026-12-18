@@ -25,6 +25,12 @@ const staticPages = [
   { loc: '/pastures', changefreq: 'daily', priority: '0.7' },
   { loc: '/seasonal', changefreq: 'weekly', priority: '0.7' },
   { loc: '/river', changefreq: 'daily', priority: '0.7' },
+  { loc: '/forecast', changefreq: 'daily', priority: '0.8' },
+  { loc: '/forecast-archive', changefreq: 'daily', priority: '0.6' },
+  { loc: '/measurements', changefreq: 'hourly', priority: '0.7' },
+  { loc: '/bloggers', changefreq: 'weekly', priority: '0.5' },
+  { loc: '/privacy', changefreq: 'yearly', priority: '0.2' },
+  { loc: '/terms', changefreq: 'yearly', priority: '0.2' },
   ...WILAYA_PAGES.map((w) => ({ loc: `/wilaya/${w.slug}`, changefreq: 'hourly', priority: '0.8' })),
 ];
 
