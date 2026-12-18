@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { shrinkImage } from './imageResize';
 import { buildRainTotals, cleanRainReadings } from './rainTotals';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -192,8 +193,9 @@ export async function getLivestockReports(type = null) {
 }
 
 // رفع صورة الماشية
-export async function uploadLivestockImage(file) {
+export async function uploadLivestockImage(original) {
   try {
+    const file = await shrinkImage(original);   // أطول ضلع ≤ 1600 بكسل وجودة 82%
     const fileExt = file.name.split('.').pop();
     const fileName = `${Math.random()}.${fileExt}`;
     const filePath = `livestock/${fileName}`;
@@ -1302,8 +1304,9 @@ export async function addImagesToExistingNews() {
 }
 
 /** رفع صورة للأخبار */
-export async function uploadNewsImage(file) {
+export async function uploadNewsImage(original) {
   if (!isSupabaseConfigured) throw new Error('Supabase غير مهيأ');
+  const file = await shrinkImage(original, { maxEdge: 1920, quality: 0.85 });   // صور الإدارة: أعلى قليلاً
   const ext  = file.name.split('.').pop();
   const name = `news/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
   const { error } = await supabase.storage.from('news-images').upload(name, file, { upsert: true });
