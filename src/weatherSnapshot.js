@@ -11,15 +11,20 @@ async function loadSnapshot(key) {
   const { supabase, isSupabaseConfigured } = await import('./supabase');
   if (!isSupabaseConfigured) return null;
 
-  // عمود التاريخ وحده أولاً (صغير)، والنسخة كاملة (مئات الكيلوبايتات) فقط إن تغيّرت
-  const { data: head, error } = await supabase.from('weather_snapshot').select('fetched_at').eq('key', key).maybeSingle();
-  if (error || !head) return null;
-  if (Date.now() - Date.parse(head.fetched_at) > MAX_AGE_MS) return null;
+  // عند وجود نسخة محفوظة في الذاكرة: عمود التاريخ وحده أولاً (صغير)، والنسخة كاملة فقط إن تغيّرت.
+  // أول مرة (لا نسخة محفوظة): نطلب النسخة كاملة مباشرة — طلب التاريخ أولاً يضيف رحلة شبكة كاملة
+  // قبل أن تصل البيانات التي تنتظرها بطاقة الطقس (LCP)، ولا فائدة منه بلا نسخة نقارن بها.
   const cached = loaded.get(key);
-  if (cached?.fetchedAt === head.fetched_at) return cached;
+  if (cached) {
+    const { data: head, error } = await supabase.from('weather_snapshot').select('fetched_at').eq('key', key).maybeSingle();
+    if (error || !head) return null;
+    if (Date.now() - Date.parse(head.fetched_at) > MAX_AGE_MS) return null;
+    if (cached.fetchedAt === head.fetched_at) return cached;
+  }
 
   const { data: row, error: rowError } = await supabase.from('weather_snapshot').select('payload, fetched_at').eq('key', key).maybeSingle();
   if (rowError || !Array.isArray(row?.payload)) return null;
+  if (Date.now() - Date.parse(row.fetched_at) > MAX_AGE_MS) return null;
   const snapshot = { fetchedAt: row.fetched_at, byCity: new Map(row.payload.map((p) => [p.city, p.data])) };
   loaded.set(key, snapshot);
   return snapshot;
