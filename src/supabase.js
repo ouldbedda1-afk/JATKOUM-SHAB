@@ -746,14 +746,21 @@ export async function searchRainMeasurements(query) {
 
 /** أعلى N قراءة في تاريخ الأرشيف (مرتبة تنازلياً) */
 export async function getTopRainRecords(limit = 20) {
+  return fetchTopRainRecords(limit);
+}
+
+/** أعلى N قراءة: الترتيب والاقتطاع في قاعدة البيانات (طلب واحد صغير) بدل تحميل كل الأرشيف
+ * (عشرات الصفحات، ميغابايتات) ثم أخذ القليل منه. العمود mm رقمي وغير فارغ فالنتيجة مطابقة. */
+async function fetchTopRainRecords(limit, filterFn) {
   if (!isSupabaseConfigured) return [];
-  const rows = await fetchAllRainMeasurements(
-    'wilaya, moughataa, village, mm, report_published_at'
-  );
-  return (rows || [])
-    .map((r) => ({ ...r, wilaya: normWilaya(r.wilaya) }))
-    .sort((a, b) => b.mm - a.mm)
-    .slice(0, limit);
+  let q = supabase.from('rain_measurements')
+    .select('wilaya, moughataa, village, mm, report_published_at')
+    .order('mm', { ascending: false })
+    .limit(limit);
+  if (filterFn) q = filterFn(q);
+  const { data, error } = await q;
+  if (error || !data) return [];
+  return data.map((r) => ({ ...r, wilaya: normWilaya(r.wilaya) }));
 }
 
 /** أعلى N قراءة خلال آخر 10 سنوات */
@@ -859,17 +866,9 @@ export async function getLatestSeasonalBulletin() {
 }
 
 export async function getTopRainRecords10Years(limit = 3) {
-  if (!isSupabaseConfigured) return [];
   const tenYearsAgo = new Date();
   tenYearsAgo.setFullYear(tenYearsAgo.getFullYear() - 10);
-  const rows = await fetchAllRainMeasurements(
-    'wilaya, moughataa, village, mm, report_published_at',
-    (q) => q.gte('report_published_at', tenYearsAgo.toISOString())
-  );
-  return (rows || [])
-    .map((r) => ({ ...r, wilaya: normWilaya(r.wilaya) }))
-    .sort((a, b) => b.mm - a.mm)
-    .slice(0, limit);
+  return fetchTopRainRecords(limit, (q) => q.gte('report_published_at', tenYearsAgo.toISOString()));
 }
 
 // ═══════════════════════════════════════════════════
