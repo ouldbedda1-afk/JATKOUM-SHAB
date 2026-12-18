@@ -92,11 +92,18 @@ export default function Home() {
 
       const interval = setInterval(checkForUpdates, 5 * 60 * 1000);
 
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        window.location.reload();
-      });
+      // إعادة التحميل لتطبيق نسخة جديدة فقط: عند أول زيارة يستولي الـ SW على الصفحة (clients.claim)
+      // فيُطلق controllerchange دون أن يكون هناك SW قديم، ولا حاجة حينها لتحميل الصفحة مرتين
+      const hadController = !!navigator.serviceWorker.controller;
+      const onControllerChange = () => {
+        if (hadController) window.location.reload();
+      };
+      navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
 
-      return () => clearInterval(interval);
+      return () => {
+        clearInterval(interval);
+        navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      };
     }
   }, []);
 
