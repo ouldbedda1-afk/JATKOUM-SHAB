@@ -188,10 +188,13 @@ function PastureSection({ rows }) {
         </p>
       </div>
       <MauritaniaMap image={image || rawImage} />
-      <div className="flex items-center gap-2 px-5 py-2 text-[11px] text-gray-500">
-        <span>صحراء</span>
-        <span className="h-2 flex-1 max-w-48 rounded-full" style={{ background: 'linear-gradient(to left, #005a28, #28a032, #78b43c, #e9da8c, #e1d6be)' }} />
-        <span>غطاء كثيف</span>
+      <div className="px-5 py-2 text-[11px] text-gray-500 space-y-1">
+        <div className="flex items-center gap-2">
+          <span>صحراء</span>
+          <span className="h-2 flex-1 max-w-56 rounded-full" style={{ background: 'linear-gradient(to left, #005a28, #5aa537, #aabe46, #d6b246, #e2c882, #e1d6be)' }} />
+          <span>غطاء كثيف</span>
+        </div>
+        <p>الأصفر والكاكي: غطاء خفيف أو عشب جاف. الأخضر: نبات حيّ أخضر.</p>
       </div>
       <div className="divide-y divide-gray-100 border-t border-gray-100">
         {sorted.map((r) => {
