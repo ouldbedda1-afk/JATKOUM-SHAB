@@ -38,6 +38,25 @@ async function tg(text: string) {
   }).catch(() => {});
 }
 
+// البيانات تقديرات نموذج (GloFAS) لا قراءات مقاييس فعلية، فتبقى المسودة بانتظار
+// موافقة المشرف على تيليغرام قبل النشر على الموقع وفيسبوك — كالنشرة الموسمية
+async function sendDraftToAdmin(id: string, text: string) {
+  if (!BOT_TOKEN || !ADMIN_ID) return;
+  await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: ADMIN_ID,
+      text: `📝 مسودة خبر فيضان جاهزة للمراجعة\n\n${text}`,
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '✅ نشر', callback_data: `approve:river:${id}` }, { text: '🗑️ حذف', callback_data: `reject:river:${id}` }],
+        ],
+      },
+    }),
+  }).catch(() => {});
+}
+
 Deno.serve(async () => {
   try {
     const params = new URLSearchParams({
@@ -70,8 +89,30 @@ Deno.serve(async () => {
           `والذروة نحو ${fmtQ(r.peak)} م³/ث في ${arDate(r.peakDay)} (مستوى الفيضان ${fmtQ(r.st.flood)}).` +
           (near ? `\nالمناطق القريبة: ${near}` : '');
       });
-      await tg(`🌊 فيضان نهر السنغال: توقعات الأيام الثلاثين القادمة\n\n${lines.join('\n\n')}\n\n` +
-        `المصدر: Copernicus GloFAS (تقديرات نموذج، لا قراءات مقاييس)\n🔗 ${SITE}/river`);
+      const alertText = `🌊 فيضان نهر السنغال: توقعات الأيام الثلاثين القادمة\n\n${lines.join('\n\n')}\n\n` +
+        `المصدر: Copernicus GloFAS (تقديرات نموذج، لا قراءات مقاييس)\n🔗 ${SITE}/river`;
+      await tg(alertText);
+
+      const today = new Date().toISOString().slice(0, 10);
+      const slug = `river-flood-${today}`;
+      const title = `🌊 تحذير فيضان نهر السنغال — ${arDate(today)}`;
+      const content = `${lines.join('\n\n')}\n\nالمصدر: Copernicus GloFAS (تقديرات نموذج، لا قراءات مقاييس فعلية).\n\n**جاتكم اسحاب | الطقس والأمطار في موريتانيا**`;
+      const { data: existing } = await supabase.from('news_articles')
+        .select('id, is_published').eq('slug', slug).maybeSingle();
+      if (!existing) {
+        const { data, error } = await supabase.from('news_articles').insert([{
+          title, slug, excerpt: title, content, category: 'فيضانات', wilaya: rising[0].st.wilaya,
+          author: 'جاتكم اسحاب', is_published: false,
+          tags: ['أوتوماتيك', 'فيضانات', 'نهر السنغال'], featured_image: '',
+        }]).select('id').single();
+        if (error) {
+          if (error.code !== '23505') await tg(`❌ فشل حفظ مسودة خبر الفيضان: ${error.message}`);
+        } else {
+          await sendDraftToAdmin(data.id, alertText);
+        }
+      } else if (!existing.is_published) {
+        await supabase.from('news_articles').update({ title, content }).eq('id', existing.id);
+      }
     }
 
     const { error } = await supabase.from('river_flood_state').upsert(now.map((r) => ({

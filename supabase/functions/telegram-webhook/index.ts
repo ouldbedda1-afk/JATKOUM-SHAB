@@ -247,8 +247,8 @@ Deno.serve(async (req) => {
         return new Response('ok');
       }
 
-      // ── مسودة النشرة الموسمية (seasonal-bulletin): نشر على الموقع وفيسبوك، أو حذف ──
-      if (kind === 'seasonal') {
+      // ── مسودة النشرة الموسمية (seasonal-bulletin) أو خبر الفيضان (river-flood): نشر على الموقع وفيسبوك، أو حذف ──
+      if (kind === 'seasonal' || kind === 'river') {
         const { data: article } = await supabase.from('news_articles')
           .select('id, title, content, slug, is_published').eq('id', id).maybeSingle();
         if (!article || article.is_published) {

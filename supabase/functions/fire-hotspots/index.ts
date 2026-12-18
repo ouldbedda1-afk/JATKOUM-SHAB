@@ -18,7 +18,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { WILAYA_SHAPES } from '../_shared/wilayaShapes.ts';
-import { PLACES } from '../_shared/mauritaniaPlaces.ts';
+import { PLACES, WILAYA_SLUGS } from '../_shared/mauritaniaPlaces.ts';
 import { Image } from 'https://deno.land/x/imagescript@1.3.0/mod.ts';
 import { fireClusters, drawRing } from './marks.ts';
 
@@ -92,6 +92,20 @@ const COMPOUND: Record<string, string> = {
   'شمال شرق': 'الشمال الشرقي', 'شمال غرب': 'الشمال الغربي', 'جنوب شرق': 'الجنوب الشرقي', 'جنوب غرب': 'الجنوب الغربي',
 };
 const directionFrom = (dir: string, place: string) => (COMPOUND[dir] ? `في ${COMPOUND[dir]} من ${place}` : `${dir} ${place}`);
+const fireWilayaSlug = (w: string) => WILAYA_SLUGS[w] || w.replace(/\s+/g, '-');
+const FOOTER = '**جاتكم اسحاب | الطقس والأمطار في موريتانيا**';
+
+async function postToFacebookPage(title: string, content: string, slug: string) {
+  try {
+    await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/fb-post-article`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}` },
+      body: JSON.stringify({ title, content, slug }),
+    });
+  } catch (e) {
+    console.error('FB post error:', e);
+  }
+}
 
 async function fetchSource(source: string) {
   const res = await fetch(`https://firms.modaps.eosdis.nasa.gov/api/area/csv/${MAP_KEY}/${source}/${BBOX}/${DAYS}`);
@@ -424,6 +438,33 @@ Deno.serve(async (req) => {
         `🔥 ${r.wilaya}: على بعد ${r.distance_km} كم ${directionFrom(r.direction as string, r.place as string)} (${Math.round(r.frp as number)} ميغاواط)`);
       await tg(`🛰️ *حرائق جديدة رصدتها الأقمار الصناعية*\n\n${lines.join('\n')}` +
         `${big.length > 12 ? `\n… و${big.length - 12} أخرى` : ''}\n\nالمصدر: NASA FIRMS\n🔗 ${SITE}/pastures`);
+    }
+
+    // خبر ومنشور فيسبوك لكل حريق كبير جديد، فوراً وبلا مراجعة — إلا إن نُشر خبر عن حريق
+    // في المكان نفسه تقريباً خلال آخر 24 ساعة (شبكة التجميع قد تقسّم حريقاً واحداً إلى
+    // خليتين متجاورتين، فيُحسب حريقين كبيرين منفصلين لنفس الحدث الحقيقي)
+    const since24h = new Date(Date.now() - 24 * 3600000).toISOString();
+    for (const r of big) {
+      const wilaya = r.wilaya as string;
+      const place = r.place as string;
+      const { data: recentSamePlace } = await supabase.from('news_articles')
+        .select('id').eq('category', 'حرائق').eq('wilaya', wilaya)
+        .gte('published_at', since24h).ilike('content', `%${place}%`).limit(1);
+      if (recentSamePlace?.length) continue;
+
+      const slug = `fire-${fireWilayaSlug(wilaya)}-${(r.detected_at as string).slice(0, 10)}-${(r.id as string).slice(-8)}`;
+      const title = `🔥 حريق كبير رُصد بالأقمار الصناعية — ${wilaya} — ${arDate(r.detected_at as string)}`;
+      const content = `🛰️ رصدت الأقمار الصناعية (NASA FIRMS) حريقاً كبيراً ${directionFrom(r.direction as string, r.place as string)}، على بعد ${r.distance_km} كم، بولاية ${wilaya}، بطاقة إشعاعية بلغت نحو ${Math.round(r.frp as number)} ميغاواط.\n\nالمصدر: NASA FIRMS (أقمار VIIRS).\n\n${FOOTER}`;
+      const { error } = await supabase.from('news_articles').insert([{
+        title, slug, excerpt: title, content, category: 'حرائق', wilaya,
+        author: 'جاتكم اسحاب', is_published: true, published_at: new Date().toISOString(),
+        tags: ['أوتوماتيك', 'حرائق', wilaya], featured_image: '',
+      }]);
+      if (error) {
+        if (error.code !== '23505') await tg(`❌ فشل نشر خبر حريق ${slug}: ${error.message}`);
+        continue;
+      }
+      await postToFacebookPage(title, content, slug);
     }
 
     const images = await attachImages().catch((e) => `صور: ${e}`);

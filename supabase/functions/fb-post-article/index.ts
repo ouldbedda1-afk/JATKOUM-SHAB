@@ -33,13 +33,15 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { content, title, slug } = await req.json();
+    const { content, title, slug, url } = await req.json();
     // فيسبوك لا يدعم صيغة **تشديد** — نزيلها هنا فقط، تبقى محفوظة في نص الموقع نفسه
     const body = (content || title || '').replace(/\*\*([^*]+)\*\*/g, '$1').trim();
     if (!body) return new Response(JSON.stringify({ skipped: true, reason: 'empty content' }), { headers: { ...cors, 'content-type': 'application/json' } });
 
-    const articleUrl = slug ? `${SITE}/news/${slug}` : '';
-    const message = articleUrl ? `${body}\n\n${articleUrl}` : body;
+    // url اختياري: صفحة أخرى من الموقع (مثل /pastures) لمنشور ملخِّص بلا خبر واحد؛ يُقبل رابط الموقع وحده
+    const customUrl = typeof url === 'string' && url.startsWith(`${SITE}/`) ? url : '';
+    const articleUrl = slug ? `${SITE}/news/${slug}` : customUrl;
+    const message = articleUrl && !body.includes(articleUrl) ? `${body}\n\n${articleUrl}` : body;
 
     // الرابط في نص المنشور وحده لا يُضغط دائماً في تطبيق فيسبوك — حقل link
     // يُرفق بطاقة الخبر القابلة للضغط (عنوانها ونصها من api/news-og.js)

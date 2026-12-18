@@ -11,6 +11,7 @@
 // الطلب (POST): {} — أو { "days": 400 } بمفتاح الخدمة لاسترجاع فترة أطول.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { WILAYA_SLUGS } from '../_shared/mauritaniaPlaces.ts';
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -58,6 +59,24 @@ async function tg(text: string) {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ chat_id: ADMIN_ID, text, parse_mode: 'Markdown' }),
   }).catch(() => {});
+}
+
+const locustWilayaSlug = (w: string) => WILAYA_SLUGS[w] || w.replace(/\s+/g, '-');
+const FOOTER = '**جاتكم اسحاب | الطقس والأمطار في موريتانيا**';
+const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const arDate = (iso: string) => { const d = new Date(`${iso}T00:00:00Z`); return `${d.getUTCDate()} ${MONTHS_AR[d.getUTCMonth()]}`; };
+const LOCUST_WINDOW_DAYS = 21;  // لا يتكرر خبر الولاية نفسها خلال هذه المدة
+
+async function postToFacebookPage(title: string, content: string, slug: string, url = '') {
+  try {
+    await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/fb-post-article`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Authorization: `Bearer ${SERVICE_KEY}` },
+      body: JSON.stringify({ title, content, slug, url }),
+    });
+  } catch (e) {
+    console.error('FB post error:', e);
+  }
 }
 
 async function fetchSince(since: string) {
@@ -128,6 +147,58 @@ Deno.serve(async (req) => {
       await tg(`🦗 *الجراد الصحراوي: ملاحظات جديدة في موريتانيا*\n\n${lines.join('\n')}` +
         `${fresh.length > 15 ? `\n… و${fresh.length - 15} أخرى` : ''}\n\n` +
         `المصدر: الفاو (DLIS)، مسوحات المركز الوطني لمكافحة الجراد.\n🔗 ${SITE}/pastures`);
+    }
+
+    // خبر مستقل لكل ولاية (الموقع يعرض أخبار كل ولاية في صفحتها الخاصة بتصفية عمود wilaya)،
+    // لكن منشور فيسبوك واحد فقط يجمعها كلها — لا منشور منفصل لكل ولاية
+    if (fresh.length) {
+      const byWilaya = new Map<string, typeof fresh>();
+      for (const r of fresh) {
+        const w = r.wilaya ?? r.region ?? 'غير محدد';
+        (byWilaya.get(w) ?? byWilaya.set(w, []).get(w)!).push(r);
+      }
+      const cutoffIso = new Date(Date.now() - LOCUST_WINDOW_DAYS * 86400000).toISOString();
+      const posted: { wilaya: string; group: typeof fresh }[] = [];
+
+      for (const [wilaya, group] of byWilaya) {
+        const prefix = `locust-${locustWilayaSlug(wilaya)}-`;
+        const { data: recent } = await supabase.from('news_articles')
+          .select('id').ilike('slug', `${prefix}%`).gte('published_at', cutoffIso).limit(1);
+        if (recent?.length) continue;
+
+        const obsDate = group.map((r) => r.obs_date).sort()[0];
+        const slug = `${prefix}${obsDate}`;
+        const worst = group.some((r) => r.severity >= 3) ? 3 : 2;
+        const title = `🦗 ${worst >= 3 ? 'أسراب جراد جديدة' : 'تجمعات جراد جديدة'} في ولاية ${wilaya}`;
+        const bullets = group.slice(0, 10).map((r) =>
+          `• ${r.district ? `${r.district} — ` : ''}${r.obs_date}`).join('\n');
+        const content = `🦗 رصدت مسوحات المركز الوطني لمكافحة الجراد الصحراوي ${worst >= 3 ? 'أسراباً أو حشود يرقات' : 'تجمعات أو تكاثر'} جديدة في ولاية ${wilaya}.\n\n${bullets}` +
+          `${group.length > 10 ? `\n… و${group.length - 10} أخرى` : ''}\n\n` +
+          `يُنصح المزارعون والرعاة في المنطقة بالتبليغ الفوري عن أي رصد جديد للمركز الوطني لمكافحة الجراد الصحراوي.\n\n` +
+          `المصدر: الفاو (DLIS)، مسوحات المركز الوطني لمكافحة الجراد.\n\n${FOOTER}`;
+        const { error } = await supabase.from('news_articles').insert([{
+          title, slug, excerpt: title, content, category: 'الجراد الصحراوي', wilaya,
+          author: 'جاتكم اسحاب', is_published: true, published_at: new Date().toISOString(),
+          tags: ['أوتوماتيك', 'جراد', wilaya], featured_image: '',
+        }]);
+        if (error) {
+          if (error.code !== '23505') await tg(`❌ فشل نشر خبر جراد ${slug}: ${error.message}`);
+          continue;
+        }
+        posted.push({ wilaya, group });
+      }
+
+      // منشور فيسبوك واحد فقط يلخّص كل الولايات التي نُشر عنها خبر في هذه التشغيلة
+      if (posted.length) {
+        const today = new Date().toISOString().slice(0, 10);
+        const worst = posted.some((p) => p.group.some((r) => r.severity >= 3)) ? 3 : 2;
+        const title = `🦗 ${worst >= 3 ? 'أسراب جراد جديدة' : 'تجمعات جراد جديدة'} في موريتانيا — ${arDate(today)}`;
+        const lines = posted.map((p) => `• ${p.wilaya} (${p.group.length} رصد)`).join('\n');
+        const content = `🦗 رصدت مسوحات المركز الوطني لمكافحة الجراد الصحراوي جراداً جديداً في:\n\n${lines}\n\n` +
+          `يُنصح المزارعون والرعاة بالتبليغ الفوري عن أي رصد جديد للمركز الوطني لمكافحة الجراد الصحراوي.\n\n` +
+          `المصدر: الفاو (DLIS)، مسوحات المركز الوطني لمكافحة الجراد.\n\n${FOOTER}\n\n🔗 ${SITE}/pastures`;
+        await postToFacebookPage(title, content, '', `${SITE}/pastures`);
+      }
     }
     return json({ ok: true, since, rows: rows.length, alerts: fresh.length });
   } catch (e) {
