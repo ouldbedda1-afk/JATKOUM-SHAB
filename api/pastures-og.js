@@ -8,6 +8,8 @@ const PAGE_URL = `${SITE}/pastures`;
 const TITLE = 'المراعي وتنبيهات الجراد في موريتانيا — جاتكم اسحاب';
 const DESCRIPTION = 'حالة المراعي ومقارنتها بين السنوات، وتنبيهات الجراد الصحراوي المبنية على مسوحات المركز الوطني لمكافحة الجراد، لكل ولايات موريتانيا.';
 const IMAGE = `${SITE}/logo.png`;
+// معرّف التطبيق علني بطبيعته (يظهر في SDK المتصفح)؛ وسم fb:app_id يزيل تحذير أداة Sharing Debugger
+const FB_APP_ID = process.env.VITE_FACEBOOK_APP_ID || '';
 
 function esc(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -22,6 +24,7 @@ export default function handler(request, response) {
 <meta name="description" content="${esc(DESCRIPTION)}">
 <link rel="canonical" href="${esc(PAGE_URL)}">
 <meta property="og:site_name" content="جاتكم اسحاب">
+${FB_APP_ID ? `<meta property="fb:app_id" content="${esc(FB_APP_ID)}">` : ''}
 <meta property="og:locale" content="ar_AR">
 <meta property="og:type" content="website">
 <meta property="og:url" content="${esc(PAGE_URL)}">

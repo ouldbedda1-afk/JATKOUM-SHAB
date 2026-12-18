@@ -9,6 +9,8 @@ const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://udtdfkvtmqfxjezhx
 // المفتاح العام نفسه المنشور في كود الموقع — قراءة الأخبار المنشورة فقط
 const SUPABASE_KEY = process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_tS-r6elQa1GomTr_XEoYgA_bzCWCfFb';
 const DEFAULT_IMAGE = `${SITE}/logo.png`;
+// معرّف التطبيق علني بطبيعته (يظهر في SDK المتصفح)؛ وسم fb:app_id يزيل تحذير أداة Sharing Debugger
+const FB_APP_ID = process.env.VITE_FACEBOOK_APP_ID || '';
 
 function esc(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -55,6 +57,7 @@ export default async function handler(request, response) {
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${esc(pageUrl)}">
 <meta property="og:site_name" content="جاتكم اسحاب">
+${FB_APP_ID ? `<meta property="fb:app_id" content="${esc(FB_APP_ID)}">` : ''}
 <meta property="og:locale" content="ar_AR">
 <meta property="og:type" content="article">
 <meta property="og:url" content="${esc(pageUrl)}">
